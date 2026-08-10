@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>P2P Bridge — 点对点通信</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+    --bg: #0b0f1a;
+    --surface: rgba(18,22,40,0.85);
+    --border: rgba(255,255,255,0.06);
+    --text: #e4e6f0;
+    --text-dim: #7b80a0;
+    --accent: #5b9cf5;
+    --accent-glow: rgba(91,156,245,0.25);
+    --success: #3dd68c;
+    --warn: #f5a623;
+    --danger: #f54e5e;
+    --radius: 16px; --radius-sm: 10px; --radius-xs: 8px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+    font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    min-height:100vh;
+    background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(91,156,245,0.08) 0%, transparent 60%),
+                radial-gradient(ellipse 60% 50% at 80% 80%, rgba(61,214,140,0.05) 0%, transparent 50%),
+                var(--bg);
+    display:flex; align-items:center; justify-content:center; padding:20px;
+    color:var(--text); -webkit-font-smoothing:antialiased;
+}
+body::before {
+    content:''; position:fixed; inset:0;
+    background-image: linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+    background-size:48px 48px; pointer-events:none; z-index:0;
+}
+.app { position:relative; z-index:1; width:100%; max-width:720px; display:flex; flex-direction:column; gap:16px; }
+.header { display:flex; align-items:center; justify-content:space-between; padding:0 4px; }
+.header-left { display:flex; align-items:center; gap:12px; }
+.logo-icon {
+    width:40px; height:40px; border-radius:12px;
+    background:linear-gradient(135deg, var(--accent), #3b82f6);
+    display:flex; align-items:center; justify-content:center; font-size:20px;
+    box-shadow:0 4px 20px var(--accent-glow);
+}
+.logo-text h1 { font-size:18px; font-weight:700; letter-spacing:-0.3px; line-height:1.2; }
+.logo-text span { font-size:12px; color:var(--text-dim); font-weight:400; }
+.status-badge {
+    display:flex; align-items:center; gap:7px; padding:6px 14px; border-radius:20px;
+    font-size:12px; font-weight:600; transition:0.25s;
+    background:rgba(61,214,140,0.08); border:1px solid rgba(61,214,140,0.15); color:var(--success);
+}
+.status-badge.disconnected { background:rgba(245,78,94,0.08); border-color:rgba(245,78,94,0.15); color:var(--danger); }
+.status-dot {
+    width:8px; height:8px; border-radius:50%; background:var(--success);
+    box-shadow:0 0 8px rgba(61,214,140,0.2); animation:pulse-dot 2s ease-in-out infinite;
+}
+.status-badge.disconnected .status-dot { background:var(--danger); box-shadow:0 0 8px rgba(245,78,94,0.3); animation:none; }
+@keyframes pulse-dot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(1.3)} }
+.card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); backdrop-filter:blur(24px); overflow:hidden; }
+.card-body { padding:20px; }
+#tokenHint { font-size:13px; padding:8px 14px; border-radius:var(--radius-xs); margin-bottom:16px; font-weight:500; display:none; }
+#tokenHint.visible { display:block; }
+#tokenHint.ok { background:rgba(61,214,140,0.08); color:var(--success); border:1px solid rgba(61,214,140,0.12); }
+#tokenHint.warn { background:rgba(245,166,35,0.08); color:var(--warn); border:1px solid rgba(245,166,35,0.12); }
+.log-wrap { position:relative; margin-bottom:16px; }
+#log {
+    width:100%; height:320px; background:rgba(10,13,24,0.6); border:1px solid var(--border);
+    border-radius:var(--radius-sm); padding:14px 16px;
+    font-family:'JetBrains Mono','Consolas','Courier New',monospace;
+    font-size:12.5px; line-height:1.7; color:var(--text-dim); resize:vertical; outline:none;
+}
+.log-clear {
+    position:absolute; top:10px; right:12px; background:rgba(255,255,255,0.04);
+    border:1px solid rgba(255,255,255,0.06); color:var(--text-dim); font-size:11px;
+    padding:3px 10px; border-radius:6px; cursor:pointer; opacity:0; transition:0.25s;
+}
+.log-wrap:hover .log-clear { opacity:1; }
+.log-clear:hover { background:rgba(255,255,255,0.08); color:var(--text); }
+.input-row { display:flex; gap:10px; margin-bottom:12px; }
+.input-row input {
+    flex:1; padding:12px 16px; background:rgba(10,13,24,0.6); border:1px solid var(--border);
+    border-radius:var(--radius-xs); color:var(--text); font-size:14px; font-family:inherit; outline:none;
+    transition:border-color 0.25s, box-shadow 0.25s;
+}
+.input-row input:focus { border-color:rgba(91,156,245,0.4); box-shadow:0 0 0 3px rgba(91,156,245,0.08); }
+.input-row input::placeholder { color:rgba(255,255,255,0.18); }
+.btn {
+    display:inline-flex; align-items:center; gap:6px; padding:10px 18px;
+    border:none; border-radius:var(--radius-xs); font-size:13px; font-weight:600;
+    font-family:inherit; cursor:pointer; white-space:nowrap; transition:all 0.25s; letter-spacing:0.2px;
+}
+.btn-primary { background:linear-gradient(135deg,#4f8df5,#3b6fdf); color:#fff; box-shadow:0 2px 12px rgba(79,141,245,0.3); }
+.btn-primary:hover { transform:translateY(-1px); box-shadow:0 4px 20px rgba(79,141,245,0.4); }
+.btn-primary:active { transform:scale(0.97); }
+.btn-success { background:linear-gradient(135deg,#3dd68c,#2bb873); color:#fff; box-shadow:0 2px 12px rgba(61,214,140,0.25); }
+.btn-success:hover { transform:translateY(-1px); box-shadow:0 4px 20px rgba(61,214,140,0.35); }
+.btn-success:active { transform:scale(0.97); }
+.file-zone { display:flex; gap:10px; }
+.file-drop {
+    flex:1; display:flex; align-items:center; justify-content:center; gap:8px; padding:14px;
+    background:rgba(10,13,24,0.6); border:1.5px dashed rgba(255,255,255,0.08);
+    border-radius:var(--radius-xs); color:var(--text-dim); font-size:13px;
+    cursor:pointer; transition:0.25s; position:relative;
+}
+.file-drop:hover,.file-drop.drag-over { border-color:var(--accent); background:rgba(91,156,245,0.04); color:var(--accent); }
+.file-drop.drag-over { border-style:solid; box-shadow:0 0 0 3px rgba(91,156,245,0.06); }
+.file-drop input[type="file"] { position:absolute; inset:0; opacity:0; cursor:pointer; }
+.file-icon { font-size:20px; }
+.footer { text-align:center; font-size:11px; color:rgba(255,255,255,0.12); padding-top:8px; letter-spacing:0.5px; }
+@media (max-width:640px) {
+    body { padding:12px; align-items:flex-start; }
+    .app { gap:10px; } .card-body { padding:14px; }
+    #log { height:220px; font-size:11px; }
+    .btn { padding:10px 14px; font-size:12px; }
+    .file-drop { padding:12px 10px; font-size:12px; }
+    .input-row,.file-zone { flex-direction:column; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+    <div class="header">
+        <div class="header-left">
+            <div class="logo-icon">🔗</div>
+            <div class="logo-text"><h1>P2P Bridge</h1><span>点对点实时通信</span></div>
+        </div>
+        <div class="status-badge disconnected" id="statusBadge">
+            <span class="status-dot"></span><span id="statusText">未连接</span>
+        </div>
+    </div>
+    <div id="tokenHint" class="warn"></div>
+    <div id="logoutBar" style="text-align:right; margin:-8px 4px 0;">
+        <a href="/logout" onclick="return confirmLogout()" style="font-size:11px; color:var(--text-dim); text-decoration:none;">退出登录 →</a>
+    </div>
+    <div class="card"><div class="card-body">
+        <div class="log-wrap">
+            <textarea id="log" readonly placeholder="连接建立后，这里将显示通信记录..."></textarea>
+            <button class="log-clear" onclick="clearLog()">清除</button>
+        </div>
+        <div class="input-row">
+            <input id="textInput" type="text" placeholder="输入消息，按 Enter 发送..." onkeydown="if(event.key==='Enter')sendText()">
+            <button class="btn btn-primary" onclick="sendText()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                发送
+            </button>
+        </div>
+        <div class="file-zone">
+            <label class="file-drop" id="fileDrop">
+                <span class="file-icon">📎</span><span id="fileLabel">选择文件或拖拽到此处</span>
+                <input type="file" id="fileInput" multiple onchange="updateFileLabel()">
+            </label>
+            <button class="btn btn-success" onclick="sendFile()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                发送文件
+            </button>
+        </div>
+    </div></div>
+    <div class="footer">Enter 发送消息 · 端到端实时通信 · P2P Bridge v3</div>
+</div>
+
+<script>
+const SERVER_CONFIG = {
+    reconnectDelay: {{ RECONNECT_DELAY }},
+    heartbeatInterval: {{ HEARTBEAT_INTERVAL }},
+    chunkSize: {{ CHUNK_SIZE }}
+};
+const logEl = document.getElementById('log');
+const statusBadge = document.getElementById('statusBadge');
+const statusText = document.getElementById('statusText');
+const tokenHint = document.getElementById('tokenHint');
+const fileDrop = document.getElementById('fileDrop');
+const fileLabel = document.getElementById('fileLabel');
+
+let ws = null, reconnectTimer = null, heartbeatTimer = null;
+let authFailed = false;
+
+const FILE_ID_LEN = 16;
+const activeReceives = {};
+let lastOrphanWarnAt = 0;
+const sendQueue = [];
+let sendingFile = false;
+const _textEncoder = new TextEncoder();
+const _textDecoder = new TextDecoder();
+
+function genFileId() {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    let s = '';
+    for (let i = 0; i < FILE_ID_LEN; i++) s += chars[(Math.random() * chars.length) | 0];
+    return s;
+}
+
+function setStatus(c) {
+    if (c) { statusBadge.classList.remove('disconnected'); statusText.textContent = '已连接'; }
+    else { statusBadge.classList.add('disconnected'); statusText.textContent = '未连接'; }
+}
+
+function connectWebSocket() {
+    if (authFailed) return;
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const token = new URLSearchParams(location.search).get('token') || '';
+    const wsUrl = proto + '//' + location.host + '/ws' + (token ? '?token=' + encodeURIComponent(token) : '');
+    ws = new WebSocket(wsUrl);
+    ws.binaryType = 'arraybuffer';
+
+    ws.onopen = function() {
+        setStatus(true);
+        log('✅ 连接已建立', 'success');
+        if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+        if (heartbeatTimer) clearInterval(heartbeatTimer);
+        heartbeatTimer = setInterval(function() {
+            if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({type:'ping'}));
+        }, SERVER_CONFIG.heartbeatInterval);
+    };
+
+    ws.onmessage = function(event) {
+        if (typeof event.data === 'string') {
+            try {
+                const data = JSON.parse(event.data);
+                if (data.type === 'ping' || data.type === 'pong') return;
+                if (data.type === 'history_sync') {
+                    if (data.records) {
+                        for (const rec of data.records) logEl.value += '[' + rec.time + '] 👤 ' + rec.text + '\n';
+                        log('📜 已加载 ' + data.records.length + ' 条历史记录', 'info');
+                    }
+                    return;
+                }
+                if (data.type === 'file_start') {
+                    if (!data.id) return;
+                    _cleanupStaleReceives();
+                    activeReceives[data.id] = { name:data.name, size:data.size, chunks:[], received:0, startedAt:Date.now() };
+                    log('📁 开始接收文件: ' + data.name + ' (' + formatSize(data.size) + ')', 'info');
+                    if (data.size === 0) finishFileReceive(data.id);
+                } else if (data.type === 'file_end') {
+                    if (data.id && activeReceives[data.id]) finishFileReceive(data.id);
+                } else {
+                    log('👤 对方: ' + event.data, 'msg');
+                }
+            } catch(e) { log('👤 对方: ' + event.data, 'msg'); }
+        } else {
+            handleBinaryFrame(event.data);
+        }
+    };
+
+    ws.onclose = function(event) {
+        setStatus(false);
+        if (event.code === 4001) {
+            authFailed = true;
+            log('🔒 认证失败，即将跳转到登录页...', 'error');
+            if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+            setTimeout(function() { location.href = '/login'; }, 1200);
+            return;
+        }
+        log('⚠️ 连接已断开，正在尝试重连...', 'warn');
+        if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+        if (!reconnectTimer) reconnectTimer = setTimeout(function() { reconnectTimer = null; connectWebSocket(); }, SERVER_CONFIG.reconnectDelay);
+    };
+
+    ws.onerror = function() {
+        // 不主动 close，让浏览器自然触发 onclose（保留服务端关闭码）
+    };
+}
+
+function formatSize(b) { if (b<1024) return b+' B'; if (b<1048576) return (b/1024).toFixed(1)+' KB'; return (b/1048576).toFixed(1)+' MB'; }
+
+function handleBinaryFrame(data) {
+    if (data instanceof Blob) {
+        const r = new FileReader();
+        r.onload = function() { handleBinaryFrame(this.result); };
+        r.readAsArrayBuffer(data);
+        return;
+    }
+    if (!(data instanceof ArrayBuffer)) { log('⚠️ 收到未知类型数据: ' + (typeof data), 'warn'); return; }
+    const u8 = new Uint8Array(data);
+    if (u8.byteLength <= FILE_ID_LEN) { _orphanBinaryWarn(); return; }
+    const id = _textDecoder.decode(u8.subarray(0, FILE_ID_LEN));
+    const meta = activeReceives[id];
+    if (!meta) { _orphanBinaryWarn(); return; }
+    const chunk = u8.subarray(FILE_ID_LEN);
+    meta.chunks.push(chunk);
+    meta.received += chunk.byteLength;
+    if (meta.received >= meta.size) finishFileReceive(id);
+}
+
+function _orphanBinaryWarn() {
+    const now = Date.now();
+    if (now - lastOrphanWarnAt > 5000) {
+        lastOrphanWarnAt = now;
+        log('⚠️ 收到无归属的二进制数据（可能中途加入传输或发送端页面版本过旧），已忽略', 'warn');
+    }
+}
+
+function _cleanupStaleReceives() {
+    const now = Date.now();
+    for (const id in activeReceives) {
+        if (now - activeReceives[id].startedAt > 10 * 60 * 1000) delete activeReceives[id];
+    }
+}
+
+function finishFileReceive(id) {
+    const meta = activeReceives[id];
+    if (!meta) return;
+    delete activeReceives[id];
+    const blob = new Blob(meta.chunks);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = meta.name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    if (blob.size === meta.size) {
+        log('✅ 文件接收完成: ' + meta.name + ' (' + formatSize(blob.size) + ')', 'success');
+    } else {
+        log('⚠️ 文件接收完成但大小异常: ' + meta.name + '（期望 ' + formatSize(meta.size) + '，实际 ' + formatSize(blob.size) + '）', 'warn');
+    }
+}
+function log(msg, type) {
+    const t = new Date().toLocaleTimeString('zh-CN', {hour12:false});
+    logEl.value += '[' + t + '] ' + msg + '\n';
+    logEl.scrollTop = logEl.scrollHeight;
+}
+function clearLog() { logEl.value = ''; log('📋 记录已清空', 'info'); }
+function updateFileLabel() { const n = document.getElementById('fileInput').files.length; fileLabel.textContent = n>0 ? '已选择 '+n+' 个文件' : '选择文件或拖拽到此处'; }
+
+function sendText() {
+    const inp = document.getElementById('textInput');
+    const msg = inp.value.trim();
+    if (msg && ws && ws.readyState === WebSocket.OPEN) { ws.send(msg); log('😊 我: '+msg, 'msg'); inp.value = ''; }
+    else if (msg) log('❌ 连接未建立，无法发送', 'error');
+}
+
+function sendFile() {
+    const input = document.getElementById('fileInput');
+    const files = Array.from(input.files || []);
+    if (files.length === 0) { log('⚠️ 请先选择文件', 'warn'); return; }
+    for (const f of files) sendQueue.push(f);
+    input.value = ''; updateFileLabel();
+    pumpSendQueue();
+}
+
+function pumpSendQueue() {
+    if (sendingFile || sendQueue.length === 0) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+        log('❌ 连接未建立，取消发送 ' + sendQueue.length + ' 个文件', 'error');
+        sendQueue.length = 0;
+        return;
+    }
+    const file = sendQueue.shift();
+    const fileId = genFileId();
+    const idBytes = _textEncoder.encode(fileId);
+    sendingFile = true;
+    try {
+        ws.send(JSON.stringify({type:'file_start', id:fileId, name:file.name, size:file.size}));
+    } catch(e) {
+        sendingFile = false;
+        log('❌ 发送失败（连接异常）: ' + file.name, 'error');
+        pumpSendQueue();
+        return;
+    }
+    log('📤 发送文件: ' + file.name + ' (' + formatSize(file.size) + ')', 'info');
+    if (file.size === 0) {
+        try { ws.send(JSON.stringify({type:'file_end', id:fileId})); } catch(e) {}
+        log('✅ 文件发送完成: ' + file.name, 'success');
+        sendingFile = false;
+        pumpSendQueue();
+        return;
+    }
+    const CHUNK = SERVER_CONFIG.chunkSize;
+    let offset = 0;
+    let aborted = false;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        if (aborted) return;
+        const payload = new Uint8Array(e.target.result);
+        const frame = new Uint8Array(FILE_ID_LEN + payload.byteLength);
+        frame.set(idBytes, 0);
+        frame.set(payload, FILE_ID_LEN);
+        try {
+            if (!ws || ws.readyState !== WebSocket.OPEN) throw new Error('connection closed');
+            ws.send(frame);
+        } catch(err) {
+            aborted = true;
+            sendingFile = false;
+            log('❌ 发送中断（连接断开）: ' + file.name, 'error');
+            pumpSendQueue();
+            return;
+        }
+        offset += payload.byteLength;
+        if (offset < file.size) {
+            reader.readAsArrayBuffer(file.slice(offset, offset + CHUNK));
+        } else {
+            try { ws.send(JSON.stringify({type:'file_end', id:fileId})); } catch(e2) {}
+            log('✅ 文件发送完成: ' + file.name, 'success');
+            sendingFile = false;
+            pumpSendQueue();
+        }
+    };
+    reader.onerror = function() {
+        if (aborted) return;
+        aborted = true;
+        sendingFile = false;
+        log('❌ 文件读取失败: ' + file.name, 'error');
+        pumpSendQueue();
+    };
+    reader.readAsArrayBuffer(file.slice(0, CHUNK));
+}
+
+['dragenter','dragover'].forEach(function(e) { fileDrop.addEventListener(e, function(ev) { ev.preventDefault(); fileDrop.classList.add('drag-over'); }); });
+['dragleave','drop'].forEach(function(e) { fileDrop.addEventListener(e, function(ev) { ev.preventDefault(); fileDrop.classList.remove('drag-over'); }); });
+fileDrop.addEventListener('drop', function(e) { if (e.dataTransfer.files.length>0) { document.getElementById('fileInput').files = e.dataTransfer.files; updateFileLabel(); } });
+
+function confirmLogout() {
+    return confirm('确定要退出登录吗？');
+}
+
+(function() {
+    var token = new URLSearchParams(location.search).get('token');
+    var logoutBar = document.getElementById('logoutBar');
+    if (token) {
+        tokenHint.className = 'visible ok';
+        tokenHint.innerHTML = '🔒 已使用 Token 认证连接';
+        if (logoutBar) logoutBar.style.display = 'none';
+    } else {
+        // 通过登录页 Cookie 认证进入，无需提示
+        tokenHint.className = '';
+        tokenHint.innerHTML = '';
+    }
+})();
+
+connectWebSocket();
+
+window.addEventListener('beforeunload', function() {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.close();
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+});
+</script>
+</body>
+</html>

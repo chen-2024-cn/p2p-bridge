@@ -1,0 +1,24 @@
+# 环境变量（含敏感信息）
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+*.whl
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 日志与运行时数据
+*.log
+logs/
+
+# 虚拟环境
+.venv/

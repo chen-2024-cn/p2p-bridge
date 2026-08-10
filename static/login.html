@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>P2P Bridge — 登录</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+    --bg: #0b0f1a;
+    --surface: rgba(18,22,40,0.85);
+    --border: rgba(255,255,255,0.06);
+    --text: #e4e6f0;
+    --text-dim: #7b80a0;
+    --accent: #5b9cf5;
+    --accent-glow: rgba(91,156,245,0.25);
+    --danger: #f54e5e;
+    --radius: 16px; --radius-xs: 8px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+    font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    min-height:100vh;
+    background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(91,156,245,0.1) 0%, transparent 60%),
+                radial-gradient(ellipse 60% 50% at 80% 80%, rgba(61,214,140,0.05) 0%, transparent 50%),
+                var(--bg);
+    display:flex; align-items:center; justify-content:center; padding:20px;
+    color:var(--text); -webkit-font-smoothing:antialiased;
+}
+body::before {
+    content:''; position:fixed; inset:0;
+    background-image: linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+    background-size:48px 48px; pointer-events:none; z-index:0;
+}
+.login-card {
+    position:relative; z-index:1;
+    width:100%; max-width:380px;
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
+    padding:36px 32px;
+    box-shadow:0 20px 60px rgba(0,0,0,0.4);
+}
+.logo {
+    width:56px; height:56px; margin:0 auto 18px;
+    border-radius:16px;
+    background:linear-gradient(135deg, var(--accent), #3b82f6);
+    display:flex; align-items:center; justify-content:center;
+    font-size:26px; box-shadow:0 8px 28px var(--accent-glow);
+}
+h1 { text-align:center; font-size:21px; font-weight:700; letter-spacing:-0.3px; margin-bottom:6px; }
+.sub { text-align:center; font-size:13px; color:var(--text-dim); margin-bottom:26px; }
+.err-msg {
+    display:none;
+    background:rgba(245,78,94,0.1);
+    border:1px solid rgba(245,78,94,0.25);
+    color:var(--danger);
+    font-size:13px; font-weight:500;
+    padding:10px 14px; border-radius:var(--radius-xs);
+    margin-bottom:16px; text-align:center;
+}
+.err-msg.show { display:block; animation:shake 0.4s; }
+@keyframes shake {
+    0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)}
+}
+.field { margin-bottom:18px; }
+.field label { display:block; font-size:12px; font-weight:600; color:var(--text-dim); margin-bottom:7px; letter-spacing:0.3px; }
+.field input {
+    width:100%; padding:13px 15px;
+    background:rgba(10,13,24,0.6);
+    border:1px solid var(--border);
+    border-radius:var(--radius-xs);
+    color:var(--text); font-size:15px; font-family:inherit;
+    outline:none; transition:border-color 0.25s, box-shadow 0.25s;
+}
+.field input:focus { border-color:rgba(91,156,245,0.5); box-shadow:0 0 0 3px rgba(91,156,245,0.1); }
+.field input::placeholder { color:rgba(255,255,255,0.18); }
+.btn {
+    width:100%; padding:13px;
+    background:linear-gradient(135deg,#4f8df5,#3b6fdf);
+    color:#fff; border:none; border-radius:var(--radius-xs);
+    font-size:15px; font-weight:600; font-family:inherit;
+    cursor:pointer; letter-spacing:0.3px;
+    transition:all 0.25s;
+    box-shadow:0 4px 16px rgba(79,141,245,0.3);
+}
+.btn:hover { transform:translateY(-1px); box-shadow:0 6px 24px rgba(79,141,245,0.45); }
+.btn:active { transform:scale(0.98); }
+.hint { text-align:center; font-size:11px; color:rgba(255,255,255,0.18); margin-top:22px; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="login-card">
+    <div class="logo">🔗</div>
+    <h1>P2P Bridge</h1>
+    <p class="sub">请输入访问密码以进入通信室</p>
+
+    <div class="err-msg" id="errMsg">❌ 密码错误，请重新输入</div>
+
+    <form method="POST" action="/login" autocomplete="off">
+        <div class="field">
+            <label for="password">访问密码</label>
+            <input type="password" id="password" name="password" placeholder="请输入密码" autofocus required>
+        </div>
+        <button type="submit" class="btn">进入通信室 →</button>
+    </form>
+
+    <p class="hint">密码由主机创建者设置<br>登录后 7 天内免再次输入</p>
+</div>
+
+<script>
+// 登录失败标记（服务端注入：成功为 ""，失败为 "1"）
+var LOGIN_ERROR = "{{ ERROR }}";
+if (LOGIN_ERROR === "1") {
+    document.getElementById('errMsg').classList.add('show');
+}
+</script>
+</body>
+</html>
